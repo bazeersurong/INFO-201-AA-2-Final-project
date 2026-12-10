@@ -1,0 +1,518 @@
+---
+title: "Chicago Heat and Crime Analytics Dashboard"
+author: "Julain Bright, FNU Bazeer, Will Ross"
+date: today
+format:
+  dashboard:
+    embed-resources: true
+    theme: flatly
+---
+
+# Introduction
+
+## Row
+
+::: {.card}
+![Source: https://asktheman.xyz/](ChicagoPic.jpg)
+:::
+
+::: {.card title="Topical Overview"}
+You might not expect it but in may be more dangerous when its hot outside. To figure this out we came up with three leading questions: **(1) Does violent crime rise as heat rises?** **(2) Is the heat-crime relationship stronger in neighborhoods with less air conditioning access?** **(3) Does violent crime still rise on hot days after controlling for how many people are outside?**
+
+The background comes from research that links crime and heat. The one that inspired this project being "Temperature, Crime, and Violence: A Systematic Review and Meta-Analysis" [Choi et al. (2024)](https://doi.org/10.1289/EHP14300), which reviewed 83 studies about crime-heat correlation. From the combined data of these studies the authors found a 10°C increase in temperature is associated with a 9% risk increase of violent crime. The list two common possibilities that may cause the relationship, the first being that heat causes an increase of aggression and that heat draws people into public spaces, creating more opportunities for violent crime, the second being socioeconomic factors, and available resources.
+
+To answer our questions we combined crime data collected by the [City of Chicago](https://data.cityofchicago.org/) and heat data collected by [Chicago O'Hare International Airport, IL US](https://www.ncei.noaa.gov/cdo-web/datasets/GHCND/stations/GHCND:USW00094846/detail). In addition to tracking crime and heat, in order to answer our questions about causation, i.e. questions 2 and 3, we also used the data collected by Jack Landry on [Air Conditioning Access and Heat Vulnerability in Chicago](https://civicdataatlas.org/chicago/analysis/air-conditioning-heat-vulnerability/) and data collected by the [City of Chicago](https://data.cityofchicago.org/Transportation/CTA-Ridership-Bus-Routes-Daily-Totals-by-Route/jyb9-n7fm/about_data) on daily total passengers per bus route.
+
+This analysis matters because if we can find the effects of the environment and violent crime we can better understand and improve Chicago's public safety. This will allow for policy makers to have the information they need to pave the way for Chicago citizens in the many years to come. We hope this data can empower both city officials and everyday residents with the knowledge to keep themselves, their family, and their city safe.
+
+Finally, we have to consider some ethical limitations. First of all, the air conditioning values are estimates generated from a statistical model rather than direct measurements; check Jack Landry's [Methodology](https://civicdataatlas.org/methodology) for more. Furthermore, these statistics can be used to influence real world funding, so any error in estimates can decrease resource allocations in neighborhoods that need it most. These findings should not be used to make any decision but instead be used as a starting point for deeper analysis. We also want to highlight that the heat data is only taken from the O'Hare station, this makes the neighborhood by neighborhood analysis for question 2 not as precise.
+:::
+
+## Row {.tabset}
+
+::: {.card title="Crime Data"}
+### Data Snippet
+Data.gov
+<https://catalog.data.gov/dataset/violence-reduction-victims-of-homicides-and-non-fatal-shootings?from_hint=eyJxIjoiaG9taWNpZGUiLCJzb3J0IjoicG9wdWxhcml0eSJ9>
+
+### Description
+This dataset represents violent crime data recorded from 1999 to 2026 in Chicago Illinois. This dataset contains 64,594 rows each row indicating a crime. For these rows there are 41 columns of data that describe the features of the crime. This data was collected by the City of Chicago and is available from the city's data portal and Data.gov. One benefit from this Data is its long time span and its size, this gives us the ability to compare many different days for more apt analysis. A shortcoming is that it only covers battery, homicides, and non-fatal shootings this leaves out crime such as robbery, so it may not cover all violence in Chicago.
+:::
+
+::: {.card title="Heat Data"}
+### Data Snippet
+
+NOAA
+<https://www.ncei.noaa.gov/cdo-web/datasets/GHCND/stations/GHCND:USW00094846/detail>
+
+### Data Snippet
+This dataset represents the maximum, minimum and average temperature per day in Chicago throughout the years 2010-2026 October. The measurements come from a weather station at Chicago O'Hare International Airport, which is part of NOAA's Global Historical Climatology Network Daily collection. Each of the rows represent one day, with the dataset containing around 6,000 of these daily records, taken over the course of 16 years. This data is available through the NOAA's Cllimate Data Online portal. A benefit of this data is that it records temperature by day allowing us to line it up with the crime data. The most pertinent shortcoming however, is that all the temperatures come from one station, this can make it so it does not completely and accurately reflect neighborhood by neighborhood temperatures.
+:::
+
+::: {.card title="ACData"}
+### Data Snippet
+
+Civil Data Atlas 
+<https://civicdataatlas.org/chicago/heatmap/homes-without-air-conditioning/>
+
+### Description
+This dataset estimated the percentage of households without air conditioning in Chicago, Illinois in 2023. It contains a total of 50 records, and each record represent a ward in Chicago. The Census Bureau made the estimate using a statistical model based of the information from American Housing Survey. Then Atlas made it into ward summaries. Short coming is that this is estimated data. Benefit is that it used a statistical model to make a good estimation
+:::
+
+::: {.card title ="Ward Boundry Data"}
+
+### Data Snippet
+
+Data.gov
+<https://catalog.data.gov/dataset/boundaries-wards-2023>
+
+### Description
+This dataset contains the coordinate information of Chicago Ward Boundaries from 2023 onward. It contains a total of 50 rows of records, and each record contains multipolygon, which is the main information we need to coordinate the boundaries on the map. This sample would've let us present the combinations of other data and present our claims visually, easier for understandings. Short coming is that the dataset is not cleaned and not designed specifically for mapping. This data was collected by the City of Chicago and still updating until now. 
+
+:::
+
+::: {.card title ="Ridership Data"}
+### Data Snippet
+
+Chicago Data Portal
+<https://data.cityofchicago.org/Transportation/CTA-Ridership-Bus-Routes-Daily-Totals-by-Route/jyb9-n7fm/about_data>
+
+### Description
+The Chicago Transit Authority created this data set, over 1.13 million recordings were made, and the data recorded is from 2001 to current and is for Chicago. We compared foot traffic to temperature to see if foot traffic is more common on hotter days because then that could be one explanation for there being more crimes on hotter days due to more people being outside. However our scatterplot shows that there is no correlation between higher temperatures and more foot traffic as foot traffic stays the same pretty much no matter the temperature, and thus this scatterplot proves the initial theory wrong.
+:::
+
+# Loading, mutating, joining Data. {scrolling="true"}
+
+## Row {.tabset}
+
+::: {.card title ="Loading Data"}
+```{r}
+#| echo: true 
+#Loading the libraries
+library(dplyr)
+library(ggplot2)
+library(tidyverse)
+library(plotly)
+library(sf)
+
+#Loading the dataframes
+crime_df <- read.csv("~/Downloads/201 project/crime (1).csv")
+
+heat_df <- read.csv("~/Downloads/201 project/chicagoHeatData (1).csv")
+
+ac_df <- read.csv("~/Downloads/201 project/airconditioning.csv")
+
+footTraffic <- read_csv("~/Downloads/201 project/busRides.csv")
+
+shape <- read.csv("~/Downloads/201 project/chicagoWard.csv")
+shape <- shape |>
+  rename(WARD = Ward)
+
+#Mutating the data to the same format for joining later, because this is the required step before joining two #datasets. 
+crime_df <- crime_df |>
+  mutate(DATE = as.Date(DATE, format = "%m/%d/%Y"))
+
+heat_df <- heat_df |>
+  mutate(DATE = as.Date(DATE, format = "%Y-%m-%d"))
+
+```
+:::
+
+::: {.card title ="Joining Data"}
+```{r}
+#| echo: true
+
+#We joined the crime and heat dataset by selecting date, maximum temperature and minimum temperature from heat #dataset. 
+
+joined_df <- crime_df |>
+  left_join(heat_df |> select(DATE, TMAX, TMIN))
+
+#We manually read the dataset and removed all NA values and extract the only tiem range we are using. 
+joined_df <- joined_df |>
+  filter(row_number() >= 17 & row_number() <= 42920)
+
+#Group all the rows that have the same data, and add a column that is called NCRIME which count the number of rows #that have the same date, then we distinct it which we remove all the duplicated rows. 
+
+joined_df <- joined_df |>
+  group_by(DATE) |>
+  mutate(NCRIME = n()) |>
+  distinct()
+
+#Joining data but only selecting data and ward number from crime because we don't need the rest of the information #for graphing. 
+joined_ac_df <- crime_df |>
+  select(DATE, WARD) |>
+  left_join(heat_df |> select(DATE, TMAX, TMIN))
+
+#Removing NA datas and only including the corrected time range. We want the crime record can always match with the #temperature data. 
+joined_ac_df <- joined_ac_df |>
+  filter(row_number() >= 17 & row_number() <= 42920)
+
+#Filtering the data to only the year 2023, because we want to match it with the AC dataset which is only collected #in 2023. Lastly count the ward and add all up, and will be inserted to a new column called NCRIME. 
+joined_2023_df <- joined_ac_df |>
+  filter(
+    DATE > as.Date("2023-01-01"),
+    DATE < as.Date("2024-01-01")
+    ) |>
+  count(WARD, name = "NCRIME")
+
+#Cleaning the AC dataset, we cleaned it for joining later. We removed empty header, than separate the string and #integer and only keep the integer, this is because we want numerical values to be displayed. Lastly select the #data that we will use which is Ward and % of household without AC. 
+
+ac_df <- ac_df |>
+  slice(-c(1, 2)) |>
+  separate(X, into = c("word", "WARD"), sep = " ", convert = TRUE) |>
+  separate(X.2, into = c("NO_AC", "symbol"), sep = "%", convert = TRUE) |>
+  select(WARD, NO_AC)
+
+#Formatting the data for joining, group by dates and add all the rides that is on the same date, and make all the #weekdays, weekends the same type, because we are not differentiating the weekend and weekday so we combine all the #data, at last, we sort the data by earliest to latest date. 
+
+dailyFootTraffic <- footTraffic |>
+  mutate(DATE = as.Date(date, format = "%m/%d/%Y")) |>
+  group_by(DATE) |>
+  summarise(
+    rides = sum(rides, na.rm = TRUE),
+    daytype = first(daytype)
+  ) |>
+  arrange(DATE)
+
+#Joining the data with the daily foot traffic data by date, which the new joined df will contain NCRIME and rides. #We will use this for graphing latter.
+
+joined_rides_df <- joined_df |>
+  left_join(dailyFootTraffic, by = "DATE")
+
+```
+
+
+:::
+
+# Group Info
+
+## Row
+
+::: {.card width=30%}
+![Source: https://ru.pinterest.com/pin/1146869861354829816/](BookPic.jpg)
+:::
+
+### Julian Bright {width=70%}
+
+(The Information School, University of Washington; jbrigh8@uw.edu) Julian is interested in informatics with specification in coding and cybersecurity. Julian also likes the experience of learning and reading books.
+
+## Row
+
+::: {.card width=30%}
+![Source: https://tse4.mm.bing.net/th/id/OIP.5AT39p5w7-_Z36gsnaMcOgHaHa?r=0&rs=1&pid=ImgDetMain&o=7&rm=3](SwarmaPic.jpg)
+:::
+
+### FNU Bazeer {width=70%}
+
+(The Information School, University of Washington; bazeer@uw.edu) Bazeer is interested in informatics with specification in data science. Bazeer loves to eat Shawarma in his spare time.
+
+## Row
+
+::: {.card width=30%}
+![Source: https://windowsreport.com/change-steam-profile-picture/](SteamPic.jpg)
+:::
+
+### Will Ross {width=70%}
+
+(The Information School, University of Washington; wross123@uw.edu) Will is interested in informatics with specification in cybersecurity, or UI/UX. Will also likes to play roguelike games in his spare time as well as learn long words.
+
+# Graphs {scrolling="true"}
+
+## Row {.tabset}
+
+::: {.card title="Crime Vs Heat"}
+
+**Question: Does violent crime rise as heat rises?**
+```{r}
+# Creates dot plot comparing number of crimes and max temp.
+ggplotly(
+  ggplot(data = joined_df) +
+    geom_point(mapping = aes(x = TMAX, y = NCRIME, color = TMAX)) +
+    scale_color_gradient(low = "blue", high = "red") +
+    labs (
+      x = "Maximum Temperature (Fahrenheit)",
+      y = "Number of Violent Crimes",
+      color = "Maximum Temperature"
+    ),
+  height = 400
+)
+```
+&nbsp;
+
+**Summary Statistics**
+
+```{r}
+joined_df |>
+  ungroup() |>
+  cor.test(~ TMAX + NCRIME, data = _)
+```
+
+&nbsp;
+
+Daily maximum temperature and the number of violent crimes per day show a statistically significant, positive correlation between crime and heat (r = 0.43). This means that hotter days tend to have more violent crimes. The p-value being below 0.001 (2.2e-16) indicates we can be very confident that this correlation is not just by chance, but it does not mean heat causes violent crime, rather that heat is one factor in violent crime.
+
+Graph Code:
+```{r}
+#| eval: false
+#| echo: true
+ggplotly(
+  ggplot(data = joined_df) +
+    geom_point(mapping = aes(x = TMAX, y = NCRIME, color = TMAX)) +
+    scale_color_gradient(low = "blue", high = "red") +
+    labs (
+      x = "Maximum Temperature (Fahrenheit)",
+      y = "Number of Violent Crimes",
+      color = "Maximum Temperature"
+    ),
+  height = 400
+)
+```
+
+
+:::
+
+::: {.card title= "air conditioning access VS  heat-crime correlation"}
+**Question: Is the heat-crime relationship stronger in neighborhoods with less air conditioning access?**
+```{r}
+#| echo: false
+shape <- st_as_sf(shape, wkt = "the_geom", crs = 4326) 
+
+#Joining the boundaries and the NCRIME dataset, so the new df will contain geom location, NCRIME, and ward at the #same time, then we could use this df for the crime map. 
+crime_geom <- shape |>
+  left_join(joined_2023_df, by = "WARD")
+
+ac_geom <- shape |>
+  left_join(ac_df, by = "WARD")
+
+#Drawing the crime graph with ggplot, it load the crime geom, which contains geom location, and fill it with NCRIME #values, geom_sf will draw the outlines of the shape out, and we will fill colors in by indicating white is low #NCRIME, brown4 is high NCRIME. This graph is created to be compare with the AC graph later on to find either #similarities/patterns/differences. 
+crime_graph <- ggplot(
+  crime_geom, aes(
+    fill = NCRIME, 
+    text = paste("Ward", WARD, ":", NCRIME, "victim records"))
+) +
+  geom_sf(color = "black", linewidth = 0.2) +
+  scale_fill_gradient(low = "white", high = "brown4") +
+  labs(
+    title = "Victim records by Ward, 2023", 
+    fill = "Victim Records"
+    )
+
+#Drawing the AC graph with ggplot, load with the ac geom, which contains the geom location and fill it with NO_AC #values, geom_sf will draw the outlines of the shaope. Then fill colors in by indication white is low NO_AC, #darkblue is high NO_AC. This graph will be used to compare with the Crime graph to find #similarities/patters/differences. 
+ac_graph <- ggplot(ac_geom, aes(
+  fill = NO_AC, 
+  text = paste("Ward", WARD, ": Household % without AC:", NO_AC, "%")
+  )) +
+  geom_sf(color = "black", linewidth = 0.2) +
+  scale_fill_gradient(low = "white", high = "darkblue") +
+  labs(
+    title = "Household % without AC by Ward, 2023", 
+    fill = "Households without AC (%)"
+  )
+
+#Make the graph interactive with ggplotly, and tooltip will show more values when user are hovering, we want to #demonstrate not only ward number but also NCRIME/NO_AC so we use tooltip. 
+ggplotly(crime_graph, tooltip = "text")
+```
+
+```{r}
+#| echo: false
+ggplotly(ac_graph, tooltip = "text")
+```
+
+**Analyis**
+
+The graphs have some overlap, particularly in the South Side wards, which show higher victim records and higher percentages of households without AC, this suggests a vulnerability in some neighborhood. But, the graphs are not identical in this regard, with the north wards in particular not having a visual overlap. Even though some of the patterns align, we do not think that there is a direct causation between households without AC and higher violent crime percentages, it could be because of other factors such as socioeconomic ones.
+
+**Graph Code**
+```{r}
+#| eval: false
+#| echo: true
+shape <- st_as_sf(shape, wkt = "the_geom", crs = 4326) 
+
+#Joining the boundaries and the NCRIME dataset, so the new df will contain geom location, NCRIME, and ward at the #same time, then we could use this df for the crime map. 
+crime_geom <- shape |>
+  left_join(joined_2023_df, by = "WARD")
+
+ac_geom <- shape |>
+  left_join(ac_df, by = "WARD")
+
+#Drawing the crime graph with ggplot, it load the crime geom, which contains geom location, and fill it with NCRIME #values, geom_sf will draw the outlines of the shape out, and we will fill colors in by indicating white is low #NCRIME, brown4 is high NCRIME. This graph is created to be compare with the AC graph later on to find either #similarities/patterns/differences. 
+crime_graph <- ggplot(
+  crime_geom, aes(
+    fill = NCRIME, 
+    text = paste("Ward", WARD, ":", NCRIME, "victim records"))
+) +
+  geom_sf(color = "black", linewidth = 0.2) +
+  scale_fill_gradient(low = "white", high = "brown4") +
+  labs(
+    title = "Victim records by Ward, 2023", 
+    fill = "Victim Records"
+    )
+
+#Drawing the AC graph with ggplot, load with the ac geom, which contains the geom location and fill it with NO_AC #values, geom_sf will draw the outlines of the shape. Then fill colors in by indication white is low NO_AC, #darkblue is high NO_AC. This graph will be used to compare with the Crime graph to find #similarities/patters/differences. 
+ac_graph <- ggplot(ac_geom, aes(
+  fill = NO_AC, 
+  text = paste("Ward", WARD, ": Household % without AC:", NO_AC, "%")
+  )) +
+  geom_sf(color = "black", linewidth = 0.2) +
+  scale_fill_gradient(low = "white", high = "darkblue") +
+  labs(
+    title = "Household % without AC by Ward, 2023", 
+    fill = "Households without AC (%)"
+  )
+
+#Make the graph interactive with ggplotly, and tooltip will show more values when user are hovering, we want to #demonstrate not only ward number but also NCRIME/NO_AC so we use tooltip. 
+ggplotly(crime_graph, tooltip = "text")
+```
+
+```{r}
+#| eval: false
+#| echo: true
+ggplotly(ac_graph, tooltip = "text")
+```
+
+
+:::
+
+::: {.card title= "Heat Vs Foot Traffic"}
+**Question: Does violent crime still rise on hot days after controlling for how many people are outside?**
+
+```{r}
+#Calculate average temperature with all maximum temperature of joined_df.
+average_temp <- mean(joined_df$TMAX, na.rm = TRUE)
+
+#Create a data frame it contains data that are below average temperature by filter, and summarise the Average Crime #by using mean function. 
+below_average <- joined_df |>
+  ungroup() |>
+  filter(TMAX < average_temp) |>
+  summarise(
+    GROUP = "Below average",
+    AVG_CRIME = mean(NCRIME, na.rm = TRUE)
+  )
+
+#Create a data frame it contains data that are above average temperature by filter, and summarise the Average Crime #by using mean function. 
+above_average <- joined_df |>
+  ungroup() |>
+  filter(TMAX > average_temp) |>
+  summarise(
+    GROUP = "Above average",
+    AVG_CRIME = mean(NCRIME, na.rm = TRUE)
+  )
+
+#Combine below and above average data to one dataframe for graphing. 
+crime_comparison <- bind_rows(below_average, above_average)
+
+#Graph the data with crime_comparison data, geom_col will graph a bar graph with x axis as two group, and y axis as #the average crime in two different group. 
+graph <- ggplot(
+  crime_comparison,
+  aes(x = GROUP, y = AVG_CRIME, fill = GROUP)
+) +
+  geom_col() +
+  scale_fill_manual(values = c(
+    "Below average" = "blue",
+    "Above average" = "red"
+  )) +
+  labs(
+    title = "Crime on Below and Above Average Temperature Days",
+    x = "Temperature Group",
+    y = "Average Daily Victim Records",
+    fill = "Temperature Group"
+  )
+
+ggplotly(graph)
+```
+
+**Analysis**
+
+The graph represent a moderate different of the average daily crime records between days with temperature that is above average and below average. When graphing the crime counts on below and above average temperature graph, we tried with controlling and not controlling the foot traffic, the results shown unnoticeable difference, so we assume the foot traffic is not a influencing factor to crime counts. Even though in higher temperature, more violent crimes appeared, we can't say that heat is a direct causation of crime, but there is certain amount of association. 
+
+```{r}
+#| eval: false
+#| echo: true
+#Calculate average temperature with all maximum temperature of joined_df.
+average_temp <- mean(joined_df$TMAX, na.rm = TRUE)
+
+#Create a data frame it contains data that are below average temperature by filter, and summarise the Average Crime #by using mean function. 
+below_average <- joined_df |>
+  ungroup() |>
+  filter(TMAX < average_temp) |>
+  summarise(
+    GROUP = "Below average",
+    AVG_CRIME = mean(NCRIME, na.rm = TRUE)
+  )
+
+#Create a data frame it contains data that are above average temperature by filter, and summarise the Average Crime #by using mean function. 
+above_average <- joined_df |>
+  ungroup() |>
+  filter(TMAX > average_temp) |>
+  summarise(
+    GROUP = "Above average",
+    AVG_CRIME = mean(NCRIME, na.rm = TRUE)
+  )
+
+#Combine below and above average data to one dataframe for graphing. 
+crime_comparison <- bind_rows(below_average, above_average)
+
+#Graph the data with crime_comparison data, geom_col will graph a bar graph with x axis as two group, and y axis as #the average crime in two different group. 
+graph <- ggplot(
+  crime_comparison,
+  aes(x = GROUP, y = AVG_CRIME, fill = GROUP)
+) +
+  geom_col() +
+  scale_fill_manual(values = c(
+    "Below average" = "blue",
+    "Above average" = "red"
+  )) +
+  labs(
+    title = "Crime on Below and Above Average Temperature Days",
+    x = "Temperature Group",
+    y = "Average Daily Victim Records",
+    fill = "Temperature Group"
+  )
+
+ggplotly(graph)
+```
+:::
+
+::: {.card title= "Tools Used"}
+- st_as_sf
+
+Convert existing data to sf(spatial object), it will convert the the_geom column data in the dataset to something that can be plotted, or else with the boundaries of data we found wouldn't create a map. We don't have any learned function that will do that to the data in the_geom column.
+
+- wkt 
+
+This specifies that the conversion that st_as_sf does will be done to specifically the_geom column.
+
+- crs
+
+This is neededto make the program properly read the cordinates.
+
+- geom_sf
+
+It draw geographic points, lines, or polygons. This function will draw the ward shapes and fill them according to the fill we put in ggplot, since we don't have the separated longitude latitude data, we need to continue using the sf functions. We haven't learned sf libraries yet. 
+
+- scale_fill_gradient
+
+It maps numeric values to a light to dark fill scale and creates a matching legend. Without this, ggplot would use its own color scale, and we want to emphasize the differences between 2 different graph. 
+
+- cor.test 
+
+It calculate the correlation coefficient and statistical significance of a pair of datasets. We needs summary statistics to analyze the significancy of our graph, this is the only function that will perform this steps, and we haven't learn advanced math libraries. 
+
+Sources:
+
+<https://r-spatial.github.io/sf/reference/st_as_sf.html>
+
+<https://ggplot2.tidyverse.org/reference/ggsf.html>
+
+<https://statsandr.com/blog/correlation-coefficient-and-correlation-test-in-r/>
+:::
+
+# Conclusion
+
+## Row
+
+Our initial question was about if a hotter day in Chicago meant that there would also be more crime that day. Our first major takeaway is that the scatterplot of the average daily temperature vs. the number of violent crimes everyday has a moderately positive correlation with an r value of 0.427 and so the answer to our main question is that hotter days tend to have more crime. The way we classified a crime was by including all homicides and non-fatal shootings, and we got our temperature data from a single station at O’Hare. 
+
+We wanted to figure out what may have been the reason behind the higher crime rate. First we hypothesized that higher temperatures may cause a larger amount of people to be outside in general, which could then result in a higher amount of crimes committed. To test this hypothesis we made a graph that compared average crime on days with above average temperature to days with below average temperature. We only sampled days that had similar amounts of people outside, within a standard deviation of 1000 people. Even after controlling the amount of people outside on given days for our graph, the higher average temperature days still had a higher average rate of crime by a staggering amount of 60%, thus proving our first hypothesis wrong. We also hypothesized that wards with less AC access may have a higher crime rate. Looking at the graph it looks like there is a moderately positive correlation where wards with less AC do have higher crime rates, confirming our hypothesis which would contribute to the idea that higher temperatures do cause more crime.
+
+We think that our data exploration is possibly overestimating the link between heat and crime. There are lots of variables tied to temperature such as, seasons, school breaks, different amounts of daytime, and different types of events, all of which aren’t really being accounted for right now in our exploration. For future directions we would want to compare seasons instead of whole years, and also compare wards that have similar incomes and populations, as well as more ways to find counts of how many people are outside. Another thing we could test for is to see how heat waves affect crime rates and see if there is a noticeable rise in crime during them. However, all of these strategies in the end may not completely prove direct causation between heat and crime, just that there is a correlation.
